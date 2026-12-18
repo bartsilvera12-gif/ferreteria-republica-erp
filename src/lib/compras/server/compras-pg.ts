@@ -797,6 +797,7 @@ export async function editarCompraConMovimiento(
     const provIdFinal = provOverrideId ?? cab.proveedor_id;
     const provNombreFinal = provOverrideNombre ?? cab.proveedor_nombre;
     const porId = new Map(actuales.map((r) => [r.id, r]));
+    const reemplazos: { de: string; a: string }[] = [];
     let movimientos = 0, unidades = 0, modificadas = 0, agregadas = 0, eliminadas = 0;
 
     // No permitir vaciar la compra por completo.
@@ -827,7 +828,42 @@ export async function editarCompraConMovimiento(
       if (l.id && porId.has(l.id)) {
         // Modificar
         const actual = porId.get(l.id)!;
-        const delta = Math.round(((Number(l.cantidad) || 0) - (Number(actual.cantidad) || 0)) * 1e6) / 1e6;
+        let delta = Math.round(((Number(l.cantidad) || 0) - (Number(actual.cantidad) || 0)) * 1e6) / 1e6;
+        // Reemplazo de producto: el producto cargado por error se reemplaza por el correcto.
+        if (l.producto_id && l.producto_id !== actual.producto_id) {
+          const repetido = [...porId.values()].some((r) => r.id !== actual.id && r.producto_id === l.producto_id && !eliminar.includes(r.id));
+          if (repetido) throw new Error("El producto nuevo ya está en la compra.");
+          const { rows: np } = await client.query<{ nombre: string }>(
+            `SELECT nombre FROM ${tP} WHERE id = $1::uuid AND empresa_id = $2::uuid`,
+            [l.producto_id, empresaId]
+          );
+          if (np.length === 0) throw new Error("El producto nuevo no existe.");
+          const nombreNuevo = np[0].nombre;
+          const cantAnt = Number(actual.cantidad) || 0;
+          // Stock: sale del producto anterior y entra al nuevo (movimientos 'edicion_compra').
+          await ajustar(actual.producto_id, actual.producto_nombre, -cantAnt, Number(actual.costo_unitario) || 0);
+          await ajustar(l.producto_id, nombreNuevo, Number(l.cantidad) || 0, l.costo_unitario);
+          if (cantAnt !== 0) { movimientos++; unidades += cantAnt; }
+          if ((Number(l.cantidad) || 0) !== 0) { movimientos++; unidades += Number(l.cantidad) || 0; }
+          await client.query(
+            `UPDATE ${tC} SET producto_id = $1::uuid, producto_nombre = $2, updated_at = now()
+              WHERE id = $3::uuid AND empresa_id = $4::uuid`,
+            [l.producto_id, nombreNuevo, actual.id, empresaId]
+          );
+          // Orden de compra: la línea recibida pasa al producto correcto.
+          if (actual.orden_compra_item_id) {
+            await client.query(
+              `UPDATE ${tOC} SET producto_id = $1::uuid, producto_nombre = $2,
+                 cantidad_recibida = GREATEST(cantidad_recibida + $3::numeric, 0), updated_at = now()
+                WHERE id = $4::uuid AND empresa_id = $5::uuid`,
+              [l.producto_id, nombreNuevo, delta, actual.orden_compra_item_id, empresaId]
+            );
+          }
+          reemplazos.push({ de: actual.producto_nombre, a: nombreNuevo });
+          actual.producto_id = l.producto_id;
+          actual.producto_nombre = nombreNuevo;
+          delta = 0;
+        }
         await client.query(
           `UPDATE ${tC} SET
              cantidad = $1::numeric, costo_unitario_original = $2::numeric,
@@ -959,7 +995,7 @@ export async function editarCompraConMovimiento(
         despues: snapshotCompra(finales),
         resumen: {
           lineas_actualizadas: modificadas, lineas_agregadas: agregadas, lineas_eliminadas: eliminadas,
-          derivada_oc: esDerivadaOC, ordenes: [...numerosOc],
+          derivada_oc: esDerivadaOC, ordenes: [...numerosOc], productos_reemplazados: reemplazos,
         },
       },
     });

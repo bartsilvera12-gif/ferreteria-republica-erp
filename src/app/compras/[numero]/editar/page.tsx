@@ -45,6 +45,8 @@ interface LineaEdit {
   costo_unitario: number; // PYG
   iva_tipo: TipoIva;
   precio_venta: number;
+  productoOriginalId: string;
+  productoOriginalNombre: string;
 }
 
 
@@ -68,7 +70,7 @@ export default function EditarCompraPage({ params }: { params: Promise<{ numero:
   const [derivadaOC, setDerivadaOC] = useState<string | null>(null);
   const [proveedorId, setProveedorId] = useState("");
   const [proveedorNombre, setProveedorNombre] = useState("");
-  const proveedorOriginalId = useRef("");
+  const [proveedorOriginalId, setProveedorOriginalId] = useState("");
   const [numeroFactura, setNumeroFactura] = useState("");
   const [nroTimbrado, setNroTimbrado] = useState("");
   const [fechaFactura, setFechaFactura] = useState("");
@@ -99,7 +101,7 @@ export default function EditarCompraPage({ params }: { params: Promise<{ numero:
       const cab = rows[0];
       setProveedorId(cab.proveedor_id);
       setProveedorNombre(cab.proveedor_nombre);
-      proveedorOriginalId.current = cab.proveedor_id;
+      setProveedorOriginalId(cab.proveedor_id);
       setNumeroFactura(cab.numero_factura ?? "");
       setNroTimbrado(cab.nro_timbrado ?? "");
       setFechaFactura((cab.fecha_factura ?? "").slice(0, 10));
@@ -119,6 +121,8 @@ export default function EditarCompraPage({ params }: { params: Promise<{ numero:
         costo_unitario: r.costo_unitario,
         iva_tipo: r.iva_tipo,
         precio_venta: r.precio_venta,
+        productoOriginalId: r.producto_id,
+        productoOriginalNombre: r.producto_nombre,
       })));
       setCargando(false);
     }).catch(() => { if (!cancel) { setError("No se pudo cargar la compra."); setCargando(false); } });
@@ -150,7 +154,20 @@ export default function EditarCompraPage({ params }: { params: Promise<{ numero:
       costo_unitario: p.costo_promedio || 0,
       iva_tipo: "10",
       precio_venta: p.precio_venta || 0,
+      productoOriginalId: p.id,
+      productoOriginalNombre: p.nombre,
     }]);
+  }
+
+  const [reemplazando, setReemplazando] = useState<string | null>(null);
+  function reemplazarProducto(key: string, p: { id: string; nombre: string; unidad_medida?: string }) {
+    if (lineas.some((l) => l.key !== key && l.producto_id === p.id)) {
+      setError(`"${p.nombre}" ya está en la compra.`);
+      return;
+    }
+    setError(null);
+    setLinea(key, { producto_id: p.id, producto_nombre: p.nombre, unidad_medida: p.unidad_medida || "UNIDAD" });
+    setReemplazando(null);
   }
 
   const totales = useMemo(() => {
@@ -163,8 +180,8 @@ export default function EditarCompraPage({ params }: { params: Promise<{ numero:
   }, [lineas]);
 
   const hayCambios = useMemo(
-    () => eliminadas.length > 0 || proveedorId !== proveedorOriginalId.current || lineas.some((l) => !l.id || l.cantidad !== l.cantidadOriginal),
-    [lineas, eliminadas, proveedorId]
+    () => eliminadas.length > 0 || proveedorId !== proveedorOriginalId || lineas.some((l) => !l.id || l.cantidad !== l.cantidadOriginal || l.producto_id !== l.productoOriginalId),
+    [lineas, eliminadas, proveedorId, proveedorOriginalId]
   );
 
   async function subirComprobante(file: File) {
@@ -191,8 +208,8 @@ export default function EditarCompraPage({ params }: { params: Promise<{ numero:
         ? ((l.precio_venta - l.costo_unitario) / l.precio_venta) * 100 : null;
       return {
         id: l.id,
-        producto_id: l.id ? undefined : l.producto_id,
-        producto_nombre: l.id ? undefined : l.producto_nombre,
+        producto_id: l.producto_id,
+        producto_nombre: l.producto_nombre,
         cantidad: l.cantidad,
         costo_unitario_original: l.costo_unitario,
         costo_unitario: l.costo_unitario,
@@ -253,7 +270,7 @@ export default function EditarCompraPage({ params }: { params: Promise<{ numero:
 
       {derivadaOC && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          Esta compra proviene de la orden de compra <span className="font-semibold">{derivadaOC}</span>. Corregir cantidades ajustará la <span className="font-medium">cantidad recibida</span> y el estado de esa orden. No se pueden agregar productos nuevos ni cambiar el proveedor desde acá.
+          Esta compra proviene de la orden de compra <span className="font-semibold">{derivadaOC}</span>. Corregir cantidades o reemplazar un producto ajustará la <span className="font-medium">cantidad recibida</span> y el estado de esa orden. No se pueden agregar productos nuevos ni cambiar el proveedor desde acá.
         </div>
       )}
 
@@ -288,6 +305,19 @@ export default function EditarCompraPage({ params }: { params: Promise<{ numero:
                             {l.producto_nombre}
                             {!l.id && <span className="ml-2 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">Nuevo</span>}
                           </p>
+                          {l.id && l.producto_id !== l.productoOriginalId && (
+                            <p className="mt-0.5 text-[11px] text-amber-600">antes: {l.productoOriginalNombre}</p>
+                          )}
+                          {l.id && (
+                            reemplazando === l.key ? (
+                              <div className="mt-2 max-w-sm">
+                                <ProductoBuscadorInline onSelect={(p) => reemplazarProducto(l.key, p)} excludeIds={lineas.map((x) => x.producto_id)} />
+                                <button type="button" onClick={() => setReemplazando(null)} className="mt-1 text-[11px] text-slate-400 underline">cancelar</button>
+                              </div>
+                            ) : (
+                              <button type="button" onClick={() => setReemplazando(l.key)} className="mt-1 text-[11px] font-semibold text-[#3F8E91] hover:underline">Reemplazar producto</button>
+                            )
+                          )}
                           {l.id && cambio && (
                             <p className="mt-0.5 text-[11px] text-amber-600">antes: {formatCantidad(l.cantidadOriginal, l.unidad_medida)} {l.unidad_medida}</p>
                           )}

@@ -56,7 +56,7 @@ export async function PATCH(
         return NextResponse.json(errorResponse(`${label}: el precio de venta no puede ser negativo.`), { status: 400 });
       lineas.push({
         id: esNueva ? null : String(it.id),
-        producto_id: esNueva ? String(it.producto_id) : undefined,
+        producto_id: it.producto_id != null && String(it.producto_id).trim() !== "" ? String(it.producto_id) : undefined,
         producto_nombre: esNueva ? String(it.producto_nombre ?? "") : undefined,
         cantidad: Number(it.cantidad) || 0,
         costo_unitario_original: Number(it.costo_unitario_original) || Number(it.costo_unitario) || 0,
