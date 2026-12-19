@@ -707,7 +707,7 @@ export default function NuevaCompraPage() {
                         <td className="py-2 px-3">
                           <MontoInput value={l.costo_unitario_input}
                             onChange={(n) => editarLinea(i, { costo_unitario_input: n })}
-                            decimals={cab.moneda === "USD"}
+                            decimals
                             className="w-28 rounded-md border border-slate-200 px-2 py-1.5 text-right text-sm outline-none focus:border-[#4FAEB2] focus:ring-2 focus:ring-[#4FAEB2]/20" />
                           {cab.moneda === "USD" && l.costo_unitario_pyg > 0 && (
                             <div className="mt-0.5 text-right text-[10px] text-gray-400">≈ {formatGs(l.costo_unitario_pyg)}</div>

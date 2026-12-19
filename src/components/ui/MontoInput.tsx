@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 /** Formatea número con separador de miles (Paraguay: 1.200.000) */
 export function formatMontoDisplay(value: number | string, decimals = true): string {
   const n = typeof value === "string" ? parseMontoInput(value) : value;
@@ -44,14 +46,21 @@ export default function MontoInput({
   onChange,
   decimals = true,
   className = "",
+  onFocus,
+  onBlur,
   ...rest
 }: MontoInputProps) {
+  // Mientras se escribe se conserva el texto tal cual (ej. "45," o "45,70"),
+  // para poder tipear decimales sin que el formato los borre.
+  const [draft, setDraft] = useState<string | null>(null);
   const numValue = typeof value === "string"
     ? (value === "" ? 0 : parseMontoInput(value))
     : Number(value) || 0;
-  const display = (typeof value === "string" && value === "") ? "" : formatMontoDisplay(numValue, decimals);
+  const formatted = (typeof value === "string" && value === "") ? "" : formatMontoDisplay(numValue, decimals);
+  const display = draft !== null && decimals && parseMontoInput(draft) === numValue ? draft : formatted;
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setDraft(e.target.value);
     const n = parseMontoInput(e.target.value);
     onChange(n);
   };
@@ -62,6 +71,8 @@ export default function MontoInput({
       inputMode="decimal"
       value={display}
       onChange={handleChange}
+      onFocus={(e) => { onFocus?.(e); }}
+      onBlur={(e) => { setDraft(null); onBlur?.(e); }}
       className={className}
       {...rest}
     />
