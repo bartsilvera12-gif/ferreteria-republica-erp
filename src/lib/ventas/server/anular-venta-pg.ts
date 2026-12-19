@@ -157,7 +157,7 @@ export async function anularVenta(
           );
         }
         await client.query(
-          `UPDATE ${tCxC} SET estado = 'anulada', saldo = 0, updated_at = now()
+          `UPDATE ${tCxC} SET estado = 'anulado', saldo = 0, updated_at = now()
             WHERE id = $1::uuid AND empresa_id = $2::uuid`,
           [String(cxc.id), empresaId]
         );
