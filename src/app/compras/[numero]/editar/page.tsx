@@ -270,7 +270,7 @@ export default function EditarCompraPage({ params }: { params: Promise<{ numero:
 
       {derivadaOC && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          Esta compra proviene de la orden de compra <span className="font-semibold">{derivadaOC}</span>. Corregir cantidades o reemplazar un producto ajustará la <span className="font-medium">cantidad recibida</span> y el estado de esa orden. No se pueden agregar productos nuevos ni cambiar el proveedor desde acá.
+          Esta compra proviene de la orden de compra <span className="font-semibold">{derivadaOC}</span>. Corregir cantidades o reemplazar un producto ajustará la <span className="font-medium">cantidad recibida</span> y el estado de esa orden. Los productos que agregues quedan como líneas libres de la compra: suman al stock pero no alteran lo pendiente de la orden. No se puede cambiar el proveedor desde acá.
         </div>
       )}
 
@@ -356,13 +356,11 @@ export default function EditarCompraPage({ params }: { params: Promise<{ numero:
               </table>
             </div>
 
-            {/* Agregar producto (no disponible en compras derivadas de una orden) */}
-            {!derivadaOC && (
-              <div className="border-t border-slate-100 px-5 py-4">
-                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Agregar producto</p>
-                <ProductoBuscadorInline onSelect={agregarProducto} excludeIds={lineas.map((l) => l.producto_id)} />
-              </div>
-            )}
+            {/* Agregar producto */}
+            <div className="border-t border-slate-100 px-5 py-4">
+              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Agregar producto</p>
+              <ProductoBuscadorInline onSelect={agregarProducto} excludeIds={lineas.map((l) => l.producto_id)} />
+            </div>
 
             {/* Totales */}
             <div className="flex flex-wrap justify-end gap-8 border-t border-slate-100 bg-slate-50/50 px-5 py-3.5 text-sm">

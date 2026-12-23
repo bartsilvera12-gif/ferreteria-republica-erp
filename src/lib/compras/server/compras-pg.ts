@@ -720,8 +720,9 @@ async function recomputarEstadoOrdenes(
  *
  * Compras derivadas de una orden de compra: se permiten corregir (cantidades y
  * costos), sincronizando `cantidad_recibida` y el estado de la OC. No se permite
- * agregar productos nuevos (no hay línea de orden a la cual asociarlos) ni
- * cambiar el proveedor (rompería el vínculo con la orden).
+ * cambiar el proveedor (rompería el vínculo con la orden). Se pueden agregar
+ * productos nuevos como líneas libres (sin línea de orden): impactan stock,
+ * compra y auditoría, pero no alteran lo recibido/pendiente de la OC.
  */
 export async function editarCompraConMovimiento(
   schemaRaw: string,
@@ -777,8 +778,11 @@ export async function editarCompraConMovimiento(
       actuales.map((r) => r.orden_compra_numero).filter((x): x is string => !!x)
     );
     const esDerivadaOC = numerosOc.size > 0;
-    if (esDerivadaOC && lineas.some((l) => !l.id)) {
-      throw new Error("No se pueden agregar productos nuevos a una compra que proviene de una orden de compra.");
+    // Líneas nuevas en compra de OC: se permiten como líneas libres (sin orden_compra_item_id);
+    // no alteran lo recibido/pendiente de la orden. Misma validación de cantidad/costo que las existentes.
+    for (const l of lineas.filter((x) => !x.id)) {
+      if (!(Number(l.cantidad) > 0)) throw new Error(`${l.producto_nombre ?? "Producto nuevo"}: la cantidad debe ser mayor a 0.`);
+      if (!(Number(l.costo_unitario) > 0)) throw new Error(`${l.producto_nombre ?? "Producto nuevo"}: el costo debe ser mayor a 0.`);
     }
     // Lockear las líneas de las OC afectadas (serializa con recepciones concurrentes).
     if (esDerivadaOC) {
@@ -901,19 +905,19 @@ export async function editarCompraConMovimiento(
              cantidad, moneda, tipo_cambio, costo_unitario_original, costo_unitario,
              iva_tipo, subtotal, monto_iva, total, precio_venta, margen_venta,
              tipo_pago, plazo_dias, nro_timbrado, numero_factura, fecha_factura, observacion,
-             numero_control, estado, fecha, created_by, usuario_nombre
+             numero_control, estado, fecha, created_by, usuario_nombre, orden_compra_numero
            ) VALUES (
              $1::uuid,$2::uuid,$3,$4::uuid,$5,
              $6::numeric,$7,$8::numeric,$9::numeric,$10::numeric,
              $11,$12::numeric,$13::numeric,$14::numeric,$15::numeric,$16::numeric,
              $17,$18::integer,$19,$20,$21::date,$22,
-             $23,'registrada',now(),$24::uuid,$25
+             $23,'registrada',now(),$24::uuid,$25,$26
            )`,
           [empresaId, provIdFinal, provNombreFinal, l.producto_id, l.producto_nombre ?? "",
            l.cantidad, cab.moneda, cab.tipo_cambio, l.costo_unitario_original, l.costo_unitario,
            l.iva_tipo, l.subtotal, l.monto_iva, l.total, l.precio_venta, l.margen_venta,
            cab.tipo_pago, cab.plazo_dias, header.nro_timbrado, header.numero_factura, header.fecha_factura, header.observacion,
-           numeroControl, usuario.id, usuario.nombre]
+           numeroControl, usuario.id, usuario.nombre, cab.orden_compra_numero ?? null]
         );
         await ajustar(l.producto_id, l.producto_nombre ?? "", Number(l.cantidad) || 0, l.costo_unitario);
         if ((Number(l.cantidad) || 0) !== 0) { movimientos++; unidades += Number(l.cantidad) || 0; }
