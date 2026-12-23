@@ -345,7 +345,7 @@ export default function DesdeOrdenRecepcionPage() {
                     {yaCompleta ? (
                       fmtGs(l.costo_unitario)
                     ) : (
-                      <MontoInput value={costo}
+                      <MontoInput value={costo} placeholder={`Costo ${l.producto_nombre}`}
                         onChange={(n) => setLinea(l.id, { costo_unitario: Math.max(0, n) })}
                         decimals={false}
                         className={`w-28 rounded-lg border px-2 py-1.5 text-right text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]/30 ${costo !== l.costo_unitario ? "border-amber-400" : "border-slate-200"}`} />
