@@ -508,6 +508,8 @@ export interface RecepcionItemInput {
    * en la orden). Si viene, pisa el de la orden; si no, se usa el de la orden.
    */
   precioVenta?: number | null;
+  /** Costo unitario real de la factura (si difiere del de la orden). */
+  costoUnitario?: number | null;
 }
 
 export interface ConfirmarRecepcionParams {
@@ -597,13 +599,28 @@ export async function confirmarRecepcionOrdenCompra(
 
     // Compra real: SOLO los productos/cantidades efectivamente recibidas,
     // recalculando subtotal/IVA/total en base a la cantidad recibida ahora.
+    const cambiosCosto: Array<{ producto_nombre: string; costo_orden: number; costo_recibido: number }> = [];
+    const tcOc = num(cab.tipo_cambio) || 1;
     const compraItems: CompraItemInput[] = itemsARecibir.map((it) => {
       const fila = filaPorId.get(it.ordenItemId)!;
-      const totalLinea = num(fila.costo_unitario) * it.cantidadRecibidaAhora;
+      // Costo real de la factura del proveedor: si vino editado en la recepción
+      // pisa al de la orden (solo esta compra; la OC no se modifica).
+      const costoOrden = num(fila.costo_unitario);
+      const costo =
+        it.costoUnitario != null && Number.isFinite(it.costoUnitario) && it.costoUnitario >= 0
+          ? num(it.costoUnitario)
+          : costoOrden;
+      const costoOriginal =
+        costo === costoOrden
+          ? num(fila.costo_unitario_original)
+          : cab.moneda === "USD" ? costo / tcOc : costo;
+      if (costo !== costoOrden) {
+        cambiosCosto.push({ producto_nombre: fila.producto_nombre, costo_orden: costoOrden, costo_recibido: costo });
+      }
+      const totalLinea = costo * it.cantidadRecibidaAhora;
       const { subtotal, monto_iva } = desglosarIva(totalLinea, fila.iva_tipo);
       // Precio de venta: el enviado en la recepción pisa al de la orden; si no
       // vino, se usa el de la orden. El margen se recalcula contra el costo real.
-      const costo = num(fila.costo_unitario);
       const precioVenta = it.precioVenta != null ? num(it.precioVenta) : num(fila.precio_venta);
       const margenVenta =
         precioVenta > 0 && costo > 0 ? ((precioVenta - costo) / precioVenta) * 100 : null;
@@ -611,7 +628,7 @@ export async function confirmarRecepcionOrdenCompra(
         producto_id: fila.producto_id,
         producto_nombre: fila.producto_nombre,
         cantidad: it.cantidadRecibidaAhora,
-        costo_unitario_original: num(fila.costo_unitario_original),
+        costo_unitario_original: costoOriginal,
         costo_unitario: costo,
         iva_tipo: fila.iva_tipo,
         subtotal: Math.round(subtotal),
@@ -644,6 +661,22 @@ export async function confirmarRecepcionOrdenCompra(
     };
 
     const out = await insertComprasConImpactoTx(client, schema, empresaId, header, compraItems);
+
+    // Auditoría: costos modificados al recibir (respecto a los de la OC).
+    if (cambiosCosto.length > 0) {
+      await registrarCompraAuditoria(client, schema, {
+        empresaId,
+        tipo: "orden_compra",
+        documento: params.numeroOc,
+        accion: "editar",
+        usuario: { id: params.createdBy, nombre: params.usuarioNombre },
+        detalle: {
+          motivo: "Costo unitario modificado al recibir la orden de compra",
+          numero_control_compra: out.numero_control,
+          cambios: cambiosCosto,
+        },
+      });
+    }
 
     // Acumular cantidad_recibida por línea.
     for (const it of itemsARecibir) {

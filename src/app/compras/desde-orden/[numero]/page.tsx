@@ -39,6 +39,7 @@ interface RecepcionLinea {
   cantidad: string;      // texto del input "cantidad recibida ahora"
   observacion: string;
   precio_venta: number;  // precio de venta a aplicar (prefijado con el de la orden)
+  costo_unitario: number; // costo real al recibir (prefijado con el de la orden)
 }
 
 /** Costo/precio de venta de la última compra recibida, por producto_id. */
@@ -80,6 +81,7 @@ export default function DesdeOrdenRecepcionPage() {
         cantidad: linea.cantidad_pendiente > 0 ? String(linea.cantidad_pendiente) : "0",
         observacion: "",
         precio_venta: linea.precio_venta,
+        costo_unitario: linea.costo_unitario,
       };
     }
     setRecepcion(init);
@@ -138,7 +140,7 @@ export default function DesdeOrdenRecepcionPage() {
     return lineas.reduce((s, l) => {
       const r = recepcion[l.id];
       const cant = r?.llego ? (parseCantidad(r.cantidad, l.unidad_medida) ?? 0) : 0;
-      return s + cant * l.costo_unitario;
+      return s + cant * (r?.costo_unitario ?? l.costo_unitario);
     }, 0);
   }, [lineas, recepcion]);
 
@@ -185,7 +187,7 @@ export default function DesdeOrdenRecepcionPage() {
       .map((l) => {
         const r = recepcion[l.id];
         const cantidad = r?.llego ? (parseCantidad(r.cantidad, l.unidad_medida) ?? 0) : 0;
-        return { orden_item_id: l.id, cantidad_recibida: cantidad, observacion: r?.observacion || null, precio_venta: r?.precio_venta ?? l.precio_venta };
+        return { orden_item_id: l.id, cantidad_recibida: cantidad, observacion: r?.observacion || null, precio_venta: r?.precio_venta ?? l.precio_venta, costo_unitario: r?.costo_unitario ?? l.costo_unitario };
       })
       .filter((it) => it.cantidad_recibida > 0);
 
@@ -290,9 +292,10 @@ export default function DesdeOrdenRecepcionPage() {
           <tbody className="divide-y divide-slate-100">
             {lineas.map((l) => {
               const yaCompleta = l.cantidad_pendiente <= 0;
-              const r = recepcion[l.id] ?? { llego: false, cantidad: "0", observacion: "", precio_venta: l.precio_venta };
+              const r = recepcion[l.id] ?? { llego: false, cantidad: "0", observacion: "", precio_venta: l.precio_venta, costo_unitario: l.costo_unitario };
               const cantidadAhora = r.llego ? (parseCantidad(r.cantidad, l.unidad_medida) ?? 0) : 0;
               const excede = cantidadAhora > l.cantidad_pendiente;
+              const costo = r.costo_unitario;
               return (
                 <tr key={l.id} className={yaCompleta ? "bg-slate-50/60 opacity-60" : ""}>
                   <td className="px-3 py-2.5">
@@ -339,11 +342,25 @@ export default function DesdeOrdenRecepcionPage() {
                     {excede && <p className="mt-0.5 text-[10px] font-semibold text-amber-600">Excede lo pendiente</p>}
                   </td>
                   <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">
-                    {fmtGs(l.costo_unitario)}
+                    {yaCompleta ? (
+                      fmtGs(l.costo_unitario)
+                    ) : (
+                      <MontoInput value={costo}
+                        onChange={(n) => setLinea(l.id, { costo_unitario: Math.max(0, n) })}
+                        decimals={false}
+                        className={`w-28 rounded-lg border px-2 py-1.5 text-right text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]/30 ${costo !== l.costo_unitario ? "border-amber-400" : "border-slate-200"}`} />
+                    )}
+                    {!yaCompleta && costo !== l.costo_unitario && (
+                      <div className="mt-0.5 text-[10px] leading-tight text-amber-600">
+                        OC: {fmtGs(l.costo_unitario)}
+                        <button type="button" onClick={() => setLinea(l.id, { costo_unitario: l.costo_unitario })}
+                          className="ml-1 font-semibold text-[#0EA5E9] hover:underline">restaurar</button>
+                      </div>
+                    )}
                     {(() => {
                       const uc = preciosInfo[l.producto_id]?.costo ?? 0;
                       if (!(uc > 0)) return null;
-                      const d = ((l.costo_unitario - uc) / uc) * 100;
+                      const d = ((costo - uc) / uc) * 100;
                       return (
                         <div className="mt-0.5 text-[10px] leading-tight text-slate-400">
                           Últ.: {fmtGs(uc)}
@@ -364,8 +381,8 @@ export default function DesdeOrdenRecepcionPage() {
                           decimals={false}
                           className="w-28 rounded-lg border border-slate-200 px-2 py-1.5 text-right text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]/30" />
                         {(() => {
-                          const m = r.precio_venta > 0 && l.costo_unitario > 0
-                            ? ((r.precio_venta - l.costo_unitario) / r.precio_venta) * 100 : null;
+                          const m = r.precio_venta > 0 && costo > 0
+                            ? ((r.precio_venta - costo) / r.precio_venta) * 100 : null;
                           return m !== null ? (
                             <div className={`mt-0.5 text-[10px] ${margenColor(m)}`}>Margen {m.toFixed(1)}%</div>
                           ) : null;
@@ -387,7 +404,7 @@ export default function DesdeOrdenRecepcionPage() {
                     )}
                   </td>
                   <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-slate-900">
-                    {fmtGs(cantidadAhora * l.costo_unitario)}
+                    {fmtGs(cantidadAhora * costo)}
                   </td>
                   <td className="px-3 py-2.5">
                     {!yaCompleta && (

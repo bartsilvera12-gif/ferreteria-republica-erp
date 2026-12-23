@@ -184,6 +184,8 @@ export interface RecepcionItemPayload {
   observacion?: string | null;
   /** Precio de venta a aplicar al recibir (pisa el de la orden si viene). */
   precio_venta?: number | null;
+  /** Costo unitario real al recibir (pisa el de la orden si viene). */
+  costo_unitario?: number | null;
 }
 
 export interface ConfirmarRecepcionPayload {

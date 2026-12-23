@@ -58,7 +58,9 @@ export async function POST(
         return NextResponse.json(errorResponse("Cantidad recibida inválida."), { status: 400 });
       }
       const precioVentaRaw = Number(it.precio_venta);
+      const costoRaw = it.costo_unitario != null && String(it.costo_unitario).trim() !== "" ? Number(it.costo_unitario) : NaN;
       items.push({
+        costoUnitario: Number.isFinite(costoRaw) && costoRaw >= 0 ? costoRaw : null,
         ordenItemId,
         cantidadRecibidaAhora: cantidad,
         observacion: it.observacion != null && String(it.observacion).trim() !== "" ? String(it.observacion).trim().slice(0, 500) : null,
